@@ -175,7 +175,8 @@ export function Workspace({ problemId, mode, sessionId, languages = ["python", "
       <Panel defaultSize="58" minSize="30" className="min-h-0 min-w-0">
         <Group orientation="vertical" className="h-full">
           <Panel defaultSize="62" minSize="25" className="flex min-h-0 flex-col bg-panel">
-            <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
+            {/* Wraps instead of clipping: on phones, tablets and ~1280 px laptops the editor panel is too narrow for one row. */}
+            <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-line px-3 py-0.5">
               <label className="sr-only" htmlFor="lang">Language</label>
               <Select id="lang" value={language} onChange={(e) => setLanguage(e.target.value as Language)} className="h-8 w-32 text-[13px]">
                 {languages.map((l) => <option key={l} value={l}>{LANGUAGE_LABEL[l]}</option>)}
@@ -185,7 +186,7 @@ export function Workspace({ problemId, mode, sessionId, languages = ["python", "
                   onChange={(e) => setStated(e.target.value)} maxLength={40} className="hidden h-8 w-36 font-mono text-xs sm:block"
                   title="Optional. Compared with the measured complexity as evidence of complexity reasoning." />
               )}
-              <div className="ml-auto flex items-center gap-2">
+              <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
                 {codeTooLong && <span className="text-xs text-bad">Code exceeds 64 KB</span>}
                 {starterCode && (
                   <Button size="sm" variant="ghost" disabled={!!busy || disabled} title="Bring back the code as it was handed out, bugs included"

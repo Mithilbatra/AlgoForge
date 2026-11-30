@@ -20,7 +20,7 @@ interface Dashboard {
   weakestConcepts: ConceptMastery[];
   conceptStatusCounts: Record<string, number>;
   revisionQueue: string[];
-  trend: { week: string; accepted: number; judged: number; acceptRate: number }[];
+  thisWeek: { judged: number; accepted: number };
   activity: ActivityDay[];
   timeInsights: { assessments: number; avgPercent?: number; avgMinutesUsed?: number };
   streakDays?: number;
@@ -76,7 +76,7 @@ export default function DashboardPage() {
     );
   }
   const fresh = data.recentSubmissions.length === 0;
-  const week = data.trend.at(-1);
+  const week = data.thisWeek;
   const first = me?.displayName?.split(" ")[0] ?? "";
   const today = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 
@@ -103,8 +103,8 @@ export default function DashboardPage() {
 
       <StatStrip>
         <Stat label="Problems solved" value={solved.data?.total ?? "–"} sub="Judged or marked solved" />
-        <Stat label="Judged this week" value={week?.judged ?? 0} sub={week ? `${week.accepted} accepted` : "No submissions yet"} />
-        <Stat label="Acceptance this week" value={week ? `${Math.round(week.acceptRate)}%` : "–"} sub="Of judged submissions" />
+        <Stat label="Judged this week" value={week.judged} sub={week.judged ? `${week.accepted} accepted` : "None yet this week"} />
+        <Stat label="Acceptance this week" value={week.judged ? `${Math.round((100 * week.accepted) / week.judged)}%` : "–"} sub="Of judged submissions" />
         <Stat label="Assessments" value={data.timeInsights.assessments} sub={data.timeInsights.assessments ? `${data.timeInsights.avgPercent}% average score` : "None completed yet"} />
       </StatStrip>
 

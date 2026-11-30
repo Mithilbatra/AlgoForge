@@ -91,8 +91,9 @@ public final class ScoringModel {
             sumW += d.weight();
             sum += d.weight() * d.score();
         }
-        double overall = sumW == 0 ? 0 : Math.round(sum / sumW * 10) / 10.0;
-        return new Score(overall, correctness, dims);
+        double overall = sumW == 0 ? 0 : sum / sumW;
+        if (!accepted) overall = Math.min(overall, corr);  // a failing program never scores above its own test results
+        return new Score(Math.round(overall * 10) / 10.0, correctness, dims);
     }
 
     private static int w(Map<String, Integer> weights, String key) {

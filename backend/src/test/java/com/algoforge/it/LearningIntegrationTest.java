@@ -1,6 +1,8 @@
 package com.algoforge.it;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.algoforge.learning.LearningService;
 import com.algoforge.learning.RecommendationService;
@@ -42,6 +44,14 @@ class LearningIntegrationTest extends IntegrationTest {
         assertThat(next.problemId()).isEqualTo(problemId("Bakery Ovens"));
         assertThat(next.reason()).doesNotContainIgnoringCase("binary").doesNotContain("Courier Capacity");
         assertThat(next.conceptCode()).isNull();
+    }
+
+    @Test
+    void transferEndpointAnswersWhenTheNextStepIsDisguised() throws Exception {
+        var next = body(mvc.perform(get("/api/learning/transfer?problemId=" + problemId("Courier Capacity")).cookie(register("disguise-api")))
+                .andExpect(status().isOk()).andReturn());
+        assertThat(next.get("problemId").asLong()).isEqualTo(problemId("Bakery Ovens"));
+        assertThat(next.has("conceptCode")).isFalse();
     }
 
     @Test

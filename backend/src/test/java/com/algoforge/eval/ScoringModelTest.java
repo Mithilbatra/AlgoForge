@@ -30,12 +30,19 @@ class ScoringModelTest {
     }
 
     @Test
-    void compilationErrorExcludesUnassessableDimensionsFromTheMean() {
+    void compilationErrorLeavesTimeUnscoredAndScoresZero() {
         var s = ScoringModel.score(inputs("COMPILATION_ERROR", 0, 0, 0, null, null, null), W);
         assertThat(s.correctness()).isEqualTo("FAILED");
         assertThat(s.dimensions()).filteredOn(d -> d.key().equals("time")).allMatch(d -> d.score() == null);
-        // correctness 0 (w35) + robustness 0 (w15) + readability 100 (w10) + language 100 (w5) over weight 65
-        assertThat(s.overall()).isEqualTo(Math.round(1500.0 / 65 * 10) / 10.0);
+        // Readability and language alone would give 1500 / 65 ≈ 23, but nothing passed.
+        assertThat(s.overall()).isEqualTo(0.0);
+    }
+
+    @Test
+    void failingProgramsNeverOutscoreTheirTestResults() {
+        // print(0): fast, tiny and tidy, so time, space, readability and language all score 100, yet it fails every test.
+        assertThat(ScoringModel.score(inputs("WRONG_ANSWER", 0, 8, 6, 10, 8_000, null), W).overall()).isEqualTo(0.0);
+        assertThat(ScoringModel.score(inputs("WRONG_ANSWER", 5, 8, 6, 10, 8_000, null), W).overall()).isEqualTo(62.5);
     }
 
     @Test
