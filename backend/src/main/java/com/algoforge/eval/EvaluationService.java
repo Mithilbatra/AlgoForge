@@ -140,8 +140,11 @@ public class EvaluationService {
         if (List.of("COMPILATION_ERROR", "INTERNAL_ERROR").contains(s.status())) {
             throw ApiException.badRequest("The submission must compile and run before a deep evaluation");
         }
-        if ("DEEP_PENDING".equals(s.reportStatus())) throw ApiException.conflict("A deep evaluation is already running");
-        jdbc.sql("update evaluation_reports set status = 'DEEP_PENDING', updated_at = now() where submission_id = ?").param(submissionId).update();
+        // The update is the check, so two quick clicks cannot both pass it and queue two evaluations.
+        int marked = jdbc.sql("""
+                update evaluation_reports set status = 'DEEP_PENDING', updated_at = now()
+                 where submission_id = ? and status <> 'DEEP_PENDING'""").param(submissionId).update();
+        if (marked == 0 && s.reportStatus() != null) throw ApiException.conflict("A deep evaluation is already running");
         return queue.enqueue("EVALUATE", userId, submissionId, Map.of("useAi", useAi));
     }
 

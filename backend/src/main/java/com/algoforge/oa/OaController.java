@@ -18,10 +18,12 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.context.annotation.Profile;
@@ -61,15 +63,23 @@ public class OaController {
     public List<Definition> definitions(Authentication auth) {
         List<Long> ids = jdbc.sql("select id from oa_definitions where is_template or owner_id = ? order by is_template desc, id desc limit 50")
                 .param(CurrentUser.id(auth)).query(Long.class).list();
-        return ids.stream().map(this::definition).toList();
+        return load(ids);
     }
 
     Definition definition(long id) {
-        List<Map<String, Object>> probs = jdbc.sql("""
-                select op.problem_id as "problemId", p.title, p.difficulty, op.points, op.ordinal
-                  from oa_problems op join problems p on p.id = op.problem_id where op.definition_id = ? order by op.ordinal""")
-                .param(id).query().listOfRows();
-        return jdbc.sql("""
+        return load(List.of(id)).stream().findFirst().orElseThrow(() -> ApiException.notFound("Assessment"));
+    }
+
+    /** The definitions with these ids, in the same order: two queries however many there are. */
+    private List<Definition> load(List<Long> ids) {
+        Long[] keys = ids.toArray(Long[]::new);
+        Map<Long, List<Map<String, Object>>> probs = new HashMap<>();
+        jdbc.sql("""
+                select op.definition_id, op.problem_id as "problemId", p.title, p.difficulty, op.points, op.ordinal
+                  from oa_problems op join problems p on p.id = op.problem_id where op.definition_id = any(?) order by op.ordinal""")
+                .param(keys).query().listOfRows()
+                .forEach(r -> probs.computeIfAbsent(((Number) r.remove("definition_id")).longValue(), k -> new ArrayList<>()).add(r));
+        Map<Long, Definition> byId = jdbc.sql("""
                 select id, title, description, is_template, duration_minutes, mode, partial_credit, wrong_penalty_pct, languages,
                        allow_hints, recipe::text, bugs_per_problem, starter_job_id,
                        case when bugs_per_problem is null or is_template then null
@@ -77,11 +87,13 @@ public class OaController {
                                  = (select count(*) from oa_problems op where op.definition_id = d.id) then 'READY'
                             when (select j.status from execution_jobs j where j.id = d.starter_job_id) in ('QUEUED', 'RUNNING') then 'PREPARING'
                             else 'FAILED' end as starter
-                  from oa_definitions d where id = ?""").param(id)
+                  from oa_definitions d where id = any(?)""").param(keys)
                 .query((rs, i) -> new Definition(rs.getLong(1), rs.getString(2), rs.getString(3), rs.getBoolean(4), rs.getInt(5),
                         rs.getString(6), rs.getBoolean(7), rs.getInt(8), List.of((String[]) rs.getArray(9).getArray()), rs.getBoolean(10),
-                        probs, readJson(rs.getString(11)), rs.getObject(12, Integer.class), rs.getString(14), rs.getObject(13, Long.class)))
-                .optional().orElseThrow(() -> ApiException.notFound("Assessment"));
+                        probs.getOrDefault(rs.getLong(1), List.of()), readJson(rs.getString(11)), rs.getObject(12, Integer.class),
+                        rs.getString(14), rs.getObject(13, Long.class)))
+                .list().stream().collect(Collectors.toMap(Definition::id, d -> d));
+        return ids.stream().map(byId::get).filter(Objects::nonNull).toList();
     }
 
     public record ProblemPick(@NotNull Long problemId, @Min(1) @Max(1000) int points) {}

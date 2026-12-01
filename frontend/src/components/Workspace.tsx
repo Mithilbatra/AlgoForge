@@ -46,7 +46,9 @@ export interface WorkspaceProps {
 export function Workspace({ problemId, mode, sessionId, languages = ["python", "cpp", "java"], defaultLanguage, disabled, onJudged, starterCode }: WorkspaceProps) {
   const practice = mode === "practice";
   const { data: p, error, reload } = useApi<ProblemDetail>(`/api/problems/${problemId}`);
-  const [language, setLanguage] = useState<Language>(defaultLanguage && languages.includes(defaultLanguage) ? defaultLanguage : languages[0]);
+  // Preferences can arrive after the first render, so the preferred language applies until the learner picks one.
+  const [picked, setLanguage] = useState<Language>();
+  const language = picked ?? (defaultLanguage && languages.includes(defaultLanguage) ? defaultLanguage : languages[0]);
   const [code, setCode] = useState("");
   const [customInput, setCustomInput] = useState("");
   const [stated, setStated] = useState("");

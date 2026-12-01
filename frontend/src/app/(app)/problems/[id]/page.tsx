@@ -13,7 +13,6 @@ export default function PracticeProblem() {
   const { id } = useParams<{ id: string }>();
   const prefs = useApi<Preferences>("/api/me/preferences");
   useTitle("Practice");
-  if (!prefs.data && !prefs.error) return null;
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-11 shrink-0 items-center gap-3 border-b border-line px-4 text-[13px]">
