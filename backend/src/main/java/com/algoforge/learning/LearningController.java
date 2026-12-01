@@ -47,7 +47,8 @@ public class LearningController {
     @GetMapping("/api/learning/transfer")
     public Map<String, Object> transfer(@RequestParam long problemId, Authentication auth) {
         return recommendations.transferFor(CurrentUser.id(auth), problemId)
-                .map(c -> Map.<String, Object>of("problemId", c.problemId(), "conceptCode", c.conceptCode(), "reason", c.reason(),
+                // No conceptCode: a disguised next step has none (it would name the technique), and Map.of rejects null.
+                .map(c -> Map.<String, Object>of("problemId", c.problemId(), "reason", c.reason(),
                         "title", jdbc.sql("select title from problems where id = ?").param(c.problemId()).query(String.class).single()))
                 .orElse(Map.of());
     }

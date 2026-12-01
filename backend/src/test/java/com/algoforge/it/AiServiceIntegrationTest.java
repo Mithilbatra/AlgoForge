@@ -10,7 +10,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /** AiService against the real cache/usage tables with scripted fake providers (no network). */
@@ -134,6 +139,38 @@ class AiServiceIntegrationTest extends IntegrationTest {
         svc.review(uid, "b " + System.nanoTime());
         assertThat(svc.review(uid, "c " + System.nanoTime()).getFirst().status()).isEqualTo("RATE_LIMITED");
         assertThat(primary.calls.get()).isEqualTo(2);
+    }
+
+    @Test
+    void callsStillRunningCountTowardTheHourlyLimit() throws Exception {
+        long uid = userId(register("parallel"));
+        var entered = new AtomicInteger();
+        var release = new CountDownLatch(1);
+        AiProvider slow = new AiProvider() {
+            @Override public String name() { return first(); }
+            @Override public boolean configured() { return true; }
+            @Override public Completion complete(String model, String system, String user, JsonNode schema, int maxOutputTokens) {
+                entered.incrementAndGet();
+                try {
+                    release.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return new Completion(REVIEW, model, 100, 50);
+            }
+        };
+        var svc = service(false, 2, slow);
+        try (var pool = Executors.newFixedThreadPool(5)) {
+            // Five tabs ask at once; the provider answers only once each call is either inside it or refused.
+            List<Future<String>> calls = IntStream.range(0, 5)
+                    .mapToObj(i -> pool.submit(() -> svc.review(uid, "tab " + i + " " + System.nanoTime()).getFirst().status())).toList();
+            long end = System.nanoTime() + 10_000_000_000L;
+            while (entered.get() + calls.stream().filter(Future::isDone).count() < 5 && System.nanoTime() < end) Thread.sleep(10);
+            release.countDown();
+            assertThat(entered.get()).isLessThanOrEqualTo(2);  // before the fix all five got through: none was logged until it ended
+            for (Future<String> c : calls) assertThat(c.get()).isIn("OK", "RATE_LIMITED");
+        }
+        assertThat(jdbc.sql("select count(*) from ai_usage where user_id = ? and status = 'PENDING'").param(uid).query(Long.class).single()).isZero();
     }
 
     @Test

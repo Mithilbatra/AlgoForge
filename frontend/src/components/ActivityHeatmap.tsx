@@ -53,7 +53,7 @@ export function ActivityHeatmap({ days }: { days: ActivityDay[] }) {
     <div>
       <div ref={box} className="relative overflow-x-auto pb-1">
         <div className="relative inline-flex gap-[3px] pl-8" onMouseLeave={() => setHover(undefined)}
-          role="img" aria-label={`${judged} judged submissions, ${accepted} accepted, over ${active} active days in the last ${weeks} weeks`}>
+          role="img" aria-label={`${judged} judged submission${judged === 1 ? "" : "s"}, ${accepted} accepted, over ${active} active day${active === 1 ? "" : "s"} in the last ${weeks} weeks`}>
           <div className="absolute left-0 top-5 grid grid-rows-7 gap-[3px] text-[10px] leading-3 text-faint" aria-hidden>
             {["Mon", "", "Wed", "", "Fri", "", ""].map((d, i) => <span key={i} className="h-3">{d}</span>)}
           </div>
@@ -77,7 +77,7 @@ export function ActivityHeatmap({ days }: { days: ActivityDay[] }) {
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-        <span><span className="font-medium text-fg tabular-nums">{judged}</span> judged · <span className="font-medium text-fg tabular-nums">{accepted}</span> accepted · <span className="font-medium text-fg tabular-nums">{active}</span> active days in {weeks} weeks</span>
+        <span><span className="font-medium text-fg tabular-nums">{judged}</span> judged · <span className="font-medium text-fg tabular-nums">{accepted}</span> accepted · <span className="font-medium text-fg tabular-nums">{active}</span> active day{active === 1 ? "" : "s"} in {weeks} weeks</span>
         <span className="flex items-center gap-1 text-faint" aria-hidden>Less{LEVELS.map((l) => <i key={l} className={cx("size-2.5 rounded-[2px]", l)} />)}More</span>
       </div>
     </div>

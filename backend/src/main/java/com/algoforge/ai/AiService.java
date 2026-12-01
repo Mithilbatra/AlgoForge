@@ -125,17 +125,20 @@ public class AiService {
         if (cached.isPresent()) {
             try {
                 T v = parser.parse(json.readTree(cached.get()));
-                usage(userId, p, task, "CACHED", null, null, null, null);
+                usage(userId, p, task, "CACHED");
                 return new Call<>(p.provider(), p.model(), "CACHED", v, null);
             } catch (Exception e) {
                 jdbc.sql("delete from ai_cache where cache_key = ?").param(key).update();
             }
         }
+        // Logged before the call and counted with it, so calls still in flight (up to 70 s each) count toward the limit.
+        // shortcut: calls that start at the same instant just under the limit can all be refused; lock per user if that matters.
+        long usageId = usage(userId, p, task, "PENDING");
         long recent = jdbc.sql("""
                 select count(*) from ai_usage where user_id = ? and created_at > now() - interval '1 hour'
-                   and status in ('OK', 'ERROR', 'TIMEOUT', 'INVALID_OUTPUT')""").param(userId).query(Long.class).single();
-        if (recent >= cfg.requestsPerUserPerHour()) {
-            usage(userId, p, task, "RATE_LIMITED", null, null, null, null);
+                   and status in ('PENDING', 'OK', 'ERROR', 'TIMEOUT', 'INVALID_OUTPUT')""").param(userId).query(Long.class).single();
+        if (recent > cfg.requestsPerUserPerHour()) {  // the count includes this call
+            finish(usageId, "RATE_LIMITED", null, null, null, null);
             return new Call<>(p.provider(), p.model(), "RATE_LIMITED", null, "Hourly AI request limit reached; try again later");
         }
         for (int attempt = 1; ; attempt++) {
@@ -149,7 +152,7 @@ public class AiService {
                     node = json.readTree(c.text());
                     value = parser.parse(node);
                 } catch (Exception e) {
-                    usage(userId, p, task, "INVALID_OUTPUT", c.inputTokens(), c.outputTokens(), ms, e.getMessage());
+                    finish(usageId, "INVALID_OUTPUT", c.inputTokens(), c.outputTokens(), ms, e.getMessage());
                     return new Call<>(p.provider(), c.model(), "INVALID_OUTPUT", null, "The model reply did not match the expected format");
                 }
                 jdbc.sql("""
@@ -157,7 +160,7 @@ public class AiService {
                         values (?, ?, ?, ?, cast(? as jsonb), now() + make_interval(days => ?))
                         on conflict (cache_key) do update set response = excluded.response, expires_at = excluded.expires_at""")
                         .params(key, p.provider(), p.model(), task, node.toString(), cfg.cacheDays()).update();
-                usage(userId, p, task, "OK", c.inputTokens(), c.outputTokens(), ms, null);
+                finish(usageId, "OK", c.inputTokens(), c.outputTokens(), ms, null);
                 return new Call<>(p.provider(), c.model(), "OK", value, null);
             } catch (AiException e) {
                 int ms = (int) ((System.nanoTime() - t0) / 1_000_000);
@@ -172,7 +175,7 @@ public class AiService {
                     default -> "ERROR";
                 };
                 log.warn("AI {} call to {} failed: {}", task, p.provider(), e.getMessage());
-                usage(userId, p, task, status, null, null, ms, e.getMessage());
+                finish(usageId, status, null, null, ms, e.getMessage());
                 return new Call<>(p.provider(), p.model(), status, null, p.provider() + " request failed (" + reason(e, status) + ")");
             }
         }
@@ -187,12 +190,16 @@ public class AiService {
         return status.toLowerCase();
     }
 
-    private void usage(long userId, ProviderStatus p, String task, String status, Integer in, Integer out, Integer ms, String error) {
-        jdbc.sql("""
-                insert into ai_usage (user_id, provider, model, task, status, input_tokens, output_tokens, latency_ms, error)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?)""")
-                .params(userId, p.provider(), p.model(), task, status, in, out, ms,
-                        error == null ? null : error.length() > 500 ? error.substring(0, 500) : error).update();
+    private long usage(long userId, ProviderStatus p, String task, String status) {
+        return jdbc.sql("insert into ai_usage (user_id, provider, model, task, status) values (?, ?, ?, ?, ?) returning id")
+                .params(userId, p.provider(), p.model(), task, status).query(Long.class).single();
+    }
+
+    /** How a PENDING call ended. A call whose process stopped stays PENDING and still counts for its hour. */
+    private void finish(long usageId, String status, Integer in, Integer out, Integer ms, String error) {
+        jdbc.sql("update ai_usage set status = ?, input_tokens = ?, output_tokens = ?, latency_ms = ?, error = ? where id = ?")
+                .params(status, in, out, ms, error == null ? null : error.length() > 500 ? error.substring(0, 500) : error, usageId)
+                .update();
     }
 
     static String sha256(String s) {

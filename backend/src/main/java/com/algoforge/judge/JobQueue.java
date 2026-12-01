@@ -8,6 +8,7 @@ import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Postgres-backed job queue: workers claim with FOR UPDATE SKIP LOCKED, refresh locked_at while busy, and jobs whose
@@ -31,11 +32,16 @@ public class JobQueue {
     /** Jobs one user may have queued or running at once, so one user cannot keep every worker busy. */
     static final int MAX_ACTIVE_PER_USER = 5;
 
+    @Transactional  // holds the lock below until the caller's transaction commits
     public long enqueue(String type, Long userId, Long submissionId, Object payload) {
-        if (userId != null && jdbc.sql("select count(*) from execution_jobs where user_id = ? and status in ('QUEUED', 'RUNNING')")
-                .param(userId).query(Long.class).single() >= MAX_ACTIVE_PER_USER) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "You already have " + MAX_ACTIVE_PER_USER
-                    + " runs, submissions, evaluations or twins in progress; wait for one to finish");
+        if (userId != null) {
+            // One enqueue per user at a time, so parallel requests cannot all pass the count. Key 3: RecommendationService uses 2.
+            jdbc.sql("select pg_advisory_xact_lock(3, ?)").param(Math.toIntExact(userId)).query((rs, i) -> 0).list();
+            if (jdbc.sql("select count(*) from execution_jobs where user_id = ? and status in ('QUEUED', 'RUNNING')")
+                    .param(userId).query(Long.class).single() >= MAX_ACTIVE_PER_USER) {
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "You already have " + MAX_ACTIVE_PER_USER
+                        + " runs, submissions, evaluations or twins in progress; wait for one to finish");
+            }
         }
         return jdbc.sql("insert into execution_jobs (type, user_id, submission_id, payload) values (?, ?, ?, cast(? as jsonb)) returning id")
                 .params(type, userId, submissionId, write(payload)).query(Long.class).single();

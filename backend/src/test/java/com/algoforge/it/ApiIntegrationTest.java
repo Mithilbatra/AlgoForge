@@ -184,6 +184,34 @@ class ApiIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void thisWeekCountsOnlyThisWeeksSubmissions() throws Exception {
+        Cookie s = register("week");
+        long uid = userId(s);
+        for (String ago : List.of("21 days", "0 days")) {
+            jdbc.sql("""
+                    insert into submissions (user_id, problem_id, language, code, status, passed, total, judged_at, created_at)
+                    values (?, ?, 'python', 'print(1)', 'ACCEPTED', 8, 8, now(), now() - cast(? as interval))""")
+                    .params(uid, problemId("Stepping Stones"), ago).update();
+        }
+        JsonNode week = body(mvc.perform(get("/api/dashboard?tz=Asia/Kolkata").cookie(s)).andExpect(status().isOk()).andReturn()).get("thisWeek");
+        assertThat(week.get("judged").asInt()).isEqualTo(1);
+        assertThat(week.get("accepted").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void privateProblemTestsHaveASizeLimit() throws Exception {
+        Cookie s = register("budget");
+        String mb = "1".repeat(1_000_000);
+        Map<String, String> big = Map.of("input", mb, "output", mb), small = Map.of("input", "1", "output", "1");
+        JsonNode refused = body(mvc.perform(jsonPost("/api/problems", s, Map.of("title", "Too big", "statementMd", "Print 1.",
+                        "timeLimitMs", 1000, "memoryLimitMb", 256, "samples", List.of(small), "tests", List.of(big, big))))
+                .andExpect(status().isBadRequest()).andReturn());
+        assertThat(refused.get("error").asText()).contains("4,000,000");
+        mvc.perform(jsonPost("/api/problems", s, Map.of("title", "Small", "statementMd", "Print 1.", "timeLimitMs", 1000,
+                "memoryLimitMb", 256, "samples", List.of(small)))).andExpect(status().isOk());
+    }
+
+    @Test
     void apiDocsAreOffUnlessEnabled() throws Exception {
         mvc.perform(get("/api/docs")).andExpect(status().isNotFound());
         mvc.perform(get("/api/docs/ui")).andExpect(status().isNotFound());

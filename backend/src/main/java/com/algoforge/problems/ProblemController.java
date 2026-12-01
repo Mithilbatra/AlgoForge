@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -311,6 +312,9 @@ public class ProblemController {
 
     public record TestInput(@NotBlank @Size(max = 1_000_000) String input, @NotBlank @Size(max = 1_000_000) String output) {}
 
+    /** All of one problem's test inputs and outputs together: room for two max-size tests, not 55 (about 110 MB). */
+    static final long MAX_TEST_CHARS = 4_000_000;
+
     public record OriginalRequest(@NotBlank @Size(max = 200) String title, @NotBlank @Size(max = 20000) String statementMd,
                                   @Size(max = 2000) String constraintsMd, @Pattern(regexp = "EASY|MEDIUM|HARD") String difficulty,
                                   @Min(250) @Max(10000) int timeLimitMs, @Min(16) @Max(1024) int memoryLimitMb,
@@ -324,6 +328,9 @@ public class ProblemController {
     public LinkResult createOriginal(@Valid @RequestBody OriginalRequest body, Authentication auth) {
         long uid = CurrentUser.id(auth);
         limiter.check("create-problem:" + uid, 10, Duration.ofHours(1));
+        List<TestInput> tests = body.tests() == null ? List.of() : body.tests();
+        long chars = Stream.concat(body.samples().stream(), tests.stream()).mapToLong(t -> t.input().length() + t.output().length()).sum();
+        if (chars > MAX_TEST_CHARS) throw ApiException.badRequest("Tests are too large: inputs and outputs may total at most 4,000,000 characters");
         long id = jdbc.sql("""
                 insert into problems (source, title, statement_md, constraints_md, difficulty, time_limit_ms, memory_limit_mb, owner_id)
                 values ('ORIGINAL', ?, ?, ?, ?, ?, ?, ?) returning id""")
@@ -333,7 +340,7 @@ public class ProblemController {
                 jdbc.sql("insert into problem_tags (problem_id, tag) values (?, ?)").params(id, t).update());
         int ordinal = 0;
         for (TestInput t : body.samples()) insertTest(id, "SAMPLE", ordinal++, t);
-        if (body.tests() != null) for (TestInput t : body.tests()) insertTest(id, "OFFICIAL", ordinal++, t);
+        for (TestInput t : tests) insertTest(id, "OFFICIAL", ordinal++, t);
         return new LinkResult(id, true, "ORIGINAL", null);
     }
 

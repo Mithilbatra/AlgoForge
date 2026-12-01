@@ -16,7 +16,7 @@ public class ClaudeProvider implements AiProvider {
     static final String URL = "https://api.anthropic.com/v1/messages";
     static final String API_VERSION = "2026-10-21";
     // Models that accept server-side refusal fallbacks ("default" routing); others are sent without them.
-    private static final Set<String> FALLBACK_MODELS = Set.of("claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5");
+    private static final Set<String> FALLBACK_MODELS = Set.of("claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5");
 
     private final AppProperties.Ai cfg;
     private final HttpJson http;

@@ -114,6 +114,11 @@ class OaIntegrationTest extends IntegrationTest {
         assertThat(inst.get("problems")).hasSize(3);
         assertThat(inst.get("problems")).extracting(p -> p.get("difficulty").asText()).containsExactly("EASY", "MEDIUM", "HARD");
         assertThat(inst.get("isTemplate").asBoolean()).isFalse();
+        JsonNode listed = null;
+        for (JsonNode d : body(mvc.perform(get("/api/oa/definitions").cookie(s)).andReturn())) {
+            if (d.get("id").asLong() == inst.get("id").asLong()) listed = d;
+        }
+        assertThat(listed.get("problems")).isEqualTo(inst.get("problems"));  // the list gives each definition its own problems, in order
     }
 
     @Test
