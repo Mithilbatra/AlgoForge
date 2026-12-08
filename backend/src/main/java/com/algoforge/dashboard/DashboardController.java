@@ -68,15 +68,12 @@ public class DashboardController {
                 java.util.stream.Collectors.counting())));
         out.put("revisionQueue", concepts.stream().filter(ConceptMastery::dueForRevision).map(ConceptMastery::name).toList());
 
-        // Weekly trend: share of judged submissions accepted, and accepted-on-first-attempt share of solved problems.
-        out.put("trend", jdbc.sql("""
-                with w as (
-                  select date_trunc('week', created_at)::date as week, count(*) filter (where status = 'ACCEPTED') as accepted,
-                         count(*) as judged
-                    from submissions where user_id = ? and judged_at is not null and status not in ('INTERNAL_ERROR')
-                     and created_at > now() - interval '8 weeks' group by 1)
-                select week, accepted, judged, round(100.0 * accepted / judged, 1) as "acceptRate" from w order by week""")
-                .param(uid).query().listOfRows());
+        // This week, from Monday in the browser's time zone (as the heatmap and streak count days).
+        out.put("thisWeek", jdbc.sql("""
+                select count(*) as judged, count(*) filter (where status = 'ACCEPTED') as accepted
+                  from submissions where user_id = :uid and judged_at is not null and status <> 'INTERNAL_ERROR'
+                   and created_at >= date_trunc('week', now() at time zone :tz) at time zone :tz""")
+                .param("uid", uid).param("tz", zone.getId()).query().singleRow());
 
         // Time management from completed assessments: points-per-minute by problem outcome.
         out.put("timeInsights", jdbc.sql("""

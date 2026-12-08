@@ -8,7 +8,7 @@ What each label means:
 - **Unconfigured**: implemented, but not exercised live because credentials were unavailable.
 - **Not implemented**: deliberately left out.
 
-Last full run: 114 backend tests (3 opt-in live tests skipped without keys) and 9 Playwright journeys against a production build of the web app with a local API and worker.
+Last full run: 121 backend tests (3 opt-in live tests skipped without keys). Last Playwright run: 9 journeys against a production build of the web app with a local API and worker.
 
 ## Status by area
 
@@ -41,7 +41,7 @@ Last full run: 114 backend tests (3 opt-in live tests skipped without keys) and 
 | OA Arena | Report: score, solved and partial, time per problem, verdict mix, sample-vs-hidden failures, timeline, insights, concepts to revise, follow-ups, evaluation links | Tested, verified | Integration, e2e, browser |
 | Learning | Concept graph (22 concepts, prerequisites), per-dimension Beta estimates with a 30-day half-life, no mastery from a single solve, solution reveals discounted | Tested | `LearningEstimatesTest`, `oldFailuresFadeEvenWhenNewEvidenceArrives`, OA and API flows |
 | Learning | Transfer Test Engine (tier 1 → 2 → 3 within a concept; disguised picks never name the technique), daily session with reasons built once per day, accept/skip/replace, completion on accepted | Tested, verified | e2e recommendations journey, `LearningIntegrationTest`, browser |
-| Dashboard | Recent activity, today's session, weakest concepts, weekly judged/accepted chart, time management from assessments, optional streak | Verified | Browser |
+| Dashboard | Recent activity, today's session, weakest concepts, this week's judged and accepted counts (in the browser's time zone), time management from assessments, optional streak | Tested, verified | `thisWeekCountsOnlyThisWeeksSubmissions`, browser |
 | UI | Design system (tokens, AA contrast, shared components), light and dark themes with a system default and no flash on load, responsive app shell, concept-graph Learning Map | Verified | Every page screenshotted at 1440 px in both themes and at phone width; 7 Playwright journeys |
 | UI | Command palette (⌘K), activity heatmap counted in the browser's time zone, live judging steps, animated verdicts, typing coach replies, timer ring, flowing learning-map edges, circular theme transition; all motion off for reduced motion | Tested, verified | `activityDaysAreCountedInTheBrowsersTimeZone`, e2e command palette journey, screenshots mid-animation in both themes and at phone width |
 | Ops | Flyway migrations, Dockerfiles, compose (dev DB or full stack), health and metrics endpoints, OpenAPI at `/api/docs` (with `API_DOCS=true`), retention job, audit log | Verified | Full stack started and passed e2e |
